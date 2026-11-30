@@ -444,6 +444,9 @@ def clean_content_html(html: str) -> str:
     return str(soup)
 
 
+CONTENT_BUDGETS = (30000, 14000, 7000)  # characters of cleaned page HTML per attempt
+
+
 def extract_with_llm(page, url: str) -> dict:
     """Send focused HTML to LLM for extraction. Fallback tier."""
     content = extract_main_content(page)
@@ -456,16 +459,21 @@ def extract_with_llm(page, url: str) -> dict:
     except Exception:
         pass
 
-    prompt = DETAIL_EXTRACT_PROMPT.format(
-        url=url,
-        title=title,
-        content=content[:30000],
-    )
-
     try:
         client = get_client()
         t0 = time.time()
-        raw = client.ask(prompt, temperature=0.0, max_tokens=4096)
+        # A local model's loaded context (e.g. LM Studio's 8192 tokens) can be smaller than the
+        # page; the server then answers 400. Retry with less page content instead of losing the job.
+        raw = None
+        for budget in CONTENT_BUDGETS:
+            prompt = DETAIL_EXTRACT_PROMPT.format(url=url, title=title, content=content[:budget])
+            try:
+                raw = client.ask(prompt, temperature=0.0, max_tokens=4096)
+                break
+            except Exception as e:  # noqa: BLE001
+                if "400" not in str(e) or budget == CONTENT_BUDGETS[-1] or len(content) <= budget:
+                    raise
+                log.warning("LLM rejected %d chars of page content (%s); retrying with less", budget, e)
         elapsed = time.time() - t0
         log.info("LLM: %d chars in, %.1fs", len(prompt), elapsed)
 
