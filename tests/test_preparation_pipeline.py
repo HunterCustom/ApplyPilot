@@ -470,6 +470,10 @@ class ScoringTests(TempEnv):
         scorer.run_scoring(rescore=True)  # current model/prompt/evidence: nothing to rescore
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM score_history").fetchone()[0], 0)
         fake.model = "synthetic/other-14b"  # a different model: the score is stale, old one preserved
+        scorer.run_scoring(rescore=True)  # ...but the posting was never verified open: not rescored
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM score_history").fetchone()[0], 0)
+        self.conn.execute("UPDATE jobs SET posting_status = 'active' WHERE url = 'https://x.test/1'")
+        self.conn.commit()
         scorer.run_scoring(rescore=True)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM score_history").fetchone()[0], 1)
         self.assertEqual(self.row("https://x.test/1")["score_model"], "synthetic/other-14b")

@@ -167,8 +167,9 @@ def run_scoring(limit: int = 0, rescore: bool = False) -> dict:
         except Exception:  # noqa: BLE001
             current_model = "unknown"
         current_cfg = json.dumps(score_config(evidence_text, resume_text), sort_keys=True)
+        # Historical rescoring spends inference only on postings verified still open.
         query = (f"SELECT * FROM jobs WHERE full_description IS NOT NULL AND {SQL_NOT_INELIGIBLE}"
-                 " AND duplicate_of IS NULL AND (posting_status IS NULL OR posting_status NOT IN ('closed', 'removed'))"
+                 " AND duplicate_of IS NULL AND posting_status = 'active'"
                  " AND COALESCE(score_attempts, 0) < 5"
                  " AND (fit_score IS NULL OR score_config IS NULL OR score_config != ? OR score_model IS NULL"
                  " OR score_model != ?) ORDER BY fit_score DESC NULLS LAST")
