@@ -192,6 +192,27 @@ class TailorOutputTests(unittest.TestCase):
         self.assertFalse([p for p in factcheck.check_claims("SUMMARY\nRepaired Dell PowerEdge servers.\n",
                                                             sources, kind="cover") if "outcome" in p])
 
+    def test_merged_accomplishments_are_caught(self):
+        base = ("EXPERIENCE\nEngineer\nExample Corp | May 2023 - Feb 2025\n"
+                "- Served as the sole field engineer covering Connecticut for a 10-month period.\n"
+                "- Led repair operations for an Aetna/CVS project involving more than 3,500 computers.\n")
+        sources = factcheck.build_sources(base, {}, {})
+        merged = ("SUMMARY\nOver a 10-month period as sole field engineer for Connecticut, I managed more than "
+                  "3,500 computers during an Aetna/CVS project.\n")
+        self.assertTrue(any("combined in one claim" in p
+                            for p in factcheck.check_claims(merged, sources, kind="cover")))
+        separate = ("SUMMARY\nI served as the sole field engineer covering Connecticut for a 10-month period.\n"
+                    "I led repair operations for an Aetna/CVS project involving more than 3,500 computers.\n")
+        self.assertFalse([p for p in factcheck.check_claims(separate, sources, kind="cover")
+                          if "combined" in p])
+
+    def test_outcome_word_stems_are_caught(self):
+        sources = factcheck.build_sources(BASE, {}, {})
+        for text in ("Resolved issues efficiently.", "Kept accurate records for audit compliance.",
+                     "Reduced delays in resolving incidents."):
+            self.assertTrue([p for p in factcheck.check_claims("SUMMARY\n" + text + "\n", sources, kind="cover")
+                             if "outcome" in p], text)
+
     def test_rules_version_is_part_of_the_document_fingerprint(self):
         from applypilot.scoring import documents
         job = {"title": "t", "full_description": "d", "application_url": "u"}

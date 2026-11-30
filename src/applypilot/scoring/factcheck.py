@@ -217,6 +217,7 @@ def check_claims(document: str, sources: Sources, *, kind: str = "resume") -> li
 
     problems += _check_certification_lines(doc, sources)
     problems += _check_outcome_claims(doc, sources)
+    problems += _check_merged_numbers(doc, sources)
     problems += _check_education(doc, sources)
     problems += _check_leadership(doc, sources)
     problems += _check_number_context(doc, sources)
@@ -229,7 +230,7 @@ def check_claims(document: str, sources: Sources, *, kind: str = "resume") -> li
 
 # Bump whenever a check is added or tightened: documents bind this version in their fingerprint
 # (scoring/documents.fingerprint), so older documents become stale and are regenerated.
-RULES_VERSION = "2026-11-30.3"
+RULES_VERSION = "2026-11-30.4"
 
 # Outcome / quality claims the LLM adds to sound impressive. Each must occur in the sources
 # (real run 2026-11-30: "with high accuracy", "high levels of customer satisfaction", "in real
@@ -240,10 +241,42 @@ _OUTCOME_CLAIMS = ("customer satisfaction", "accuracy", "efficiency", "real time
                    "promoted", "top performer")
 
 
+# Word stems of the same kind ("efficiently", "accurate records", "audit compliance", "reduced delays").
+_OUTCOME_STEMS = ("efficien", "accura", "audit", "complian", "reduc", "improv", "optimi", "streamlin",
+                  "increas", "boost", "maximi", "minimi", "exceed", "outstanding", "exceptional")
+
+
 def _check_outcome_claims(doc: str, sources: Sources) -> list[str]:
     low = (doc or "").lower()
-    return [f"unsupported outcome/quality claim: '{term}'" for term in _OUTCOME_CLAIMS
-            if re.search(r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])", low) and not sources.has(term)]
+    problems = [f"unsupported outcome/quality claim: '{term}'" for term in _OUTCOME_CLAIMS
+                if re.search(r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])", low) and not sources.has(term)]
+    for stem in _OUTCOME_STEMS:
+        m = re.search(r"(?<![a-z0-9])" + stem + r"[a-z]*", low)
+        if m and not re.search(r"(?<![a-z0-9])" + stem, sources.text):
+            problems.append(f"unsupported outcome/quality claim: '{m.group(0)}'")
+    return problems
+
+
+def _check_merged_numbers(doc: str, sources: Sources) -> list[str]:
+    """Figures from separate source facts may not be merged into one claim.
+
+    Real run 2026-11-30: "Over a 10-month period as sole field engineer ... I managed more than
+    3,500 computers" joined two unrelated accomplishments; each number alone had a matching
+    source sentence. A document sentence with two or more figures needs one source line holding
+    all of them."""
+    problems = []
+    src_lines = [ln.replace(",", "") for ln in _source_lines(sources)]
+    for sent in re.split(r"[\n;]+|(?<=[a-z0-9%)])\.\s", doc or ""):
+        if _CONTACT_RE.search(sent):
+            continue
+        nums = {n.replace(",", "") for n in re.findall(r"(?<![\w.])\d[\d,]*(?:\.\d+)?(?![\w])", sent)}
+        nums = {n for n in nums if n not in ("0", "1") and not re.fullmatch(r"(19|20)\d\d", n)}
+        if len(nums) < 2:
+            continue
+        if not any(all(re.search(r"(?<![\d.])" + re.escape(n) + r"(?![\d])", ln) for n in nums) for ln in src_lines):
+            problems.append(f"figures from separate facts combined in one claim ({', '.join(sorted(nums))}): "
+                            f"'{sent.strip()[:80]}'")
+    return problems
 
 
 _CERT_STOP = frozenset({"and", "the", "of", "for", "in", "a", "an"})
