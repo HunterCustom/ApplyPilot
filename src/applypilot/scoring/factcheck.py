@@ -257,6 +257,18 @@ def _check_outcome_claims(doc: str, sources: Sources) -> list[str]:
     return problems
 
 
+def forbidden_words_note(sources: Sources) -> str:
+    """Prompt section naming the outcome words the sources do not support (stated up front:
+    per-retry feedback alone did not stop the model from reusing them)."""
+    words = [t for t in _OUTCOME_CLAIMS if not sources.has(t)]
+    words += [s + "*" for s in _OUTCOME_STEMS if not re.search(r"(?<![a-z0-9])" + s, sources.text)]
+    if not words:
+        return ""
+    return ("\n\n## FORBIDDEN WORDS (the candidate's sources do not support them; any use is rejected):\n"
+            + ", ".join(words) + "\nDescribe what was done, not how well; never merge two accomplishments "
+            "or their numbers into one sentence.")
+
+
 def _check_merged_numbers(doc: str, sources: Sources) -> list[str]:
     """Figures from separate source facts may not be merged into one claim.
 

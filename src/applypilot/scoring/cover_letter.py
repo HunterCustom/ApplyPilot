@@ -153,7 +153,8 @@ def generate_cover_letter(
     avoid_notes: list[str] = []
     letter = ""
     client = get_client()
-    cl_prompt_base = _build_cover_letter_prompt(profile)
+    from applypilot.scoring.factcheck import forbidden_words_note
+    cl_prompt_base = _build_cover_letter_prompt(profile) + forbidden_words_note(sources)
 
     for attempt in range(max_retries + 1):
         report["attempts"] = attempt + 1

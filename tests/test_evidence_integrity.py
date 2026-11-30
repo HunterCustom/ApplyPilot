@@ -213,6 +213,13 @@ class TailorOutputTests(unittest.TestCase):
             self.assertTrue([p for p in factcheck.check_claims("SUMMARY\n" + text + "\n", sources, kind="cover")
                              if "outcome" in p], text)
 
+    def test_forbidden_words_are_announced_up_front(self):
+        note = factcheck.forbidden_words_note(factcheck.build_sources(BASE, {}, {}))
+        for w in ("customer satisfaction", "efficien*", "improv*", "audit*"):
+            self.assertIn(w, note)
+        supported = factcheck.build_sources(BASE + "\n- Improved ticket handling.\n", {}, {})
+        self.assertNotIn("improv*", factcheck.forbidden_words_note(supported))
+
     def test_rules_version_is_part_of_the_document_fingerprint(self):
         from applypilot.scoring import documents
         job = {"title": "t", "full_description": "d", "application_url": "u"}

@@ -448,7 +448,8 @@ def tailor_resume(
     avoid_notes: list[str] = []
     tailored = ""
     client = get_client()
-    tailor_prompt_base = _build_tailor_prompt(profile)
+    from applypilot.scoring.factcheck import forbidden_words_note
+    tailor_prompt_base = _build_tailor_prompt(profile) + (forbidden_words_note(sources) if sources else "")
 
     for attempt in range(max_retries + 1):
         report["attempts"] = attempt + 1
