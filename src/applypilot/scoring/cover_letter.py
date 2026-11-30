@@ -66,7 +66,8 @@ def _build_cover_letter_prompt(profile: dict) -> str:
 
     return f"""Write a cover letter for {sign_off_name}. The goal is to get an interview.
 
-STRUCTURE: 3 short paragraphs, 130-250 words. Every sentence must earn its place.
+STRUCTURE: 3 paragraphs, 140-250 words in total (letters under 120 words are rejected), 3-4 full
+sentences per paragraph. The employer's exact name must appear in paragraph 1.
 
 PARAGRAPH 1 (2-3 sentences): Name the role and employer, then open with one specific, relevant piece of work from the resume, stated plainly. Not "I'm excited about this role." Do not claim it solves their problem.
 
