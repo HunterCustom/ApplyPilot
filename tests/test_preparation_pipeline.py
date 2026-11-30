@@ -481,6 +481,17 @@ class ScoringTests(TempEnv):
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM score_history").fetchone()[0], 1)
 
 
+class ReviewResetTests(TempEnv):
+    def test_reset_requeues_only_a_parked_resume(self):
+        from applypilot import readiness
+        self.add("https://x.test/parked", resume_validation="needs_review")
+        self.add("https://x.test/passed", resume_validation="passed")
+        self.assertTrue(readiness.review("https://x.test/parked", "reset", conn=self.conn)[0])
+        self.assertTrue(readiness.review("https://x.test/passed", "reset", conn=self.conn)[0])
+        self.assertIsNone(self.row("https://x.test/parked")["resume_validation"])
+        self.assertEqual(self.row("https://x.test/passed")["resume_validation"], "passed")
+
+
 # --- screening ------------------------------------------------------------------------------------------------
 
 class ScreeningTests(TempEnv):

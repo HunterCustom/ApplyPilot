@@ -215,8 +215,11 @@ def review(url: str, action: str, note: str = "", conn: sqlite3.Connection | Non
             conn.rollback()
             return False, "the job changed concurrently; nothing recorded"
     elif action == "reset":
-        conn.execute("UPDATE jobs SET review_status = NULL, review_note = ?, reviewed_at = ?, review_artifacts = NULL"
-                     " WHERE url = ?", (note[:500], _now(), url))
+        # Also re-queues a resume parked for human review (judge/validation) so tailoring retries it;
+        # an approved or rejected document is left alone.
+        conn.execute("UPDATE jobs SET review_status = NULL, review_note = ?, reviewed_at = ?, review_artifacts = NULL,"
+                     " resume_validation = CASE WHEN resume_validation = 'needs_review' THEN NULL"
+                     " ELSE resume_validation END WHERE url = ?", (note[:500], _now(), url))
     else:
         return False, f"unknown action {action!r}"
     from applypilot.database import log_event
