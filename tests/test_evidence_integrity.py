@@ -206,6 +206,15 @@ class TailorOutputTests(unittest.TestCase):
         self.assertFalse([p for p in factcheck.check_claims(separate, sources, kind="cover")
                           if "combined" in p])
 
+    def test_hyphenated_duration_supports_plural(self):
+        base = ("EXPERIENCE\nEngineer\nExample Corp | May 2023 - Feb 2025\n"
+                "- Served as the sole field engineer covering Connecticut for a 10-month period.\n")
+        sources = factcheck.build_sources(base, {}, {})
+        doc = "SUMMARY\nServed as the sole field engineer covering Connecticut for 10 months.\n"
+        self.assertFalse([p for p in factcheck.check_claims(doc, sources, kind="cover") if "counts" in p])
+        wrong = "SUMMARY\nServed as the sole field engineer covering Connecticut for 10 years.\n"
+        self.assertTrue(factcheck.check_claims(wrong, sources, kind="cover"))
+
     def test_outcome_word_stems_are_caught(self):
         sources = factcheck.build_sources(BASE, {}, {})
         for text in ("Resolved issues efficiently.", "Kept accurate records for audit compliance.",

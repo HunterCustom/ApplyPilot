@@ -408,7 +408,8 @@ def _check_number_context(doc: str, sources: Sources) -> list[str]:
             if unit and not named and unit.group(1).lower() not in _STOP:
 
                 u = unit.group(1).lower().rstrip("s")
-                if not any(re.search(r"(?<![\d.])" + re.escape(n) + r"\+?\s*(?:\w+\s+){0,2}" + re.escape(u), h,
+                # "10-month" in the sources supports "10 months" (hyphenated compound).
+                if not any(re.search(r"(?<![\d.])" + re.escape(n) + r"\+?[\s-]*(?:\w+[\s-]+){0,2}" + re.escape(u), h,
                                      re.IGNORECASE) for h in holders):
                     problems.append(f"number '{n}' counts '{unit.group(1)}', which the sources do not: "
                                     f"'{line.strip()[:80]}'")
