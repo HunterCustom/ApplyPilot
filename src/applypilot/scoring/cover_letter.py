@@ -66,13 +66,13 @@ def _build_cover_letter_prompt(profile: dict) -> str:
 
     return f"""Write a cover letter for {sign_off_name}. The goal is to get an interview.
 
-STRUCTURE: 3 short paragraphs. Under 250 words. Every sentence must earn its place.
+STRUCTURE: 3 short paragraphs, 130-250 words. Every sentence must earn its place.
 
-PARAGRAPH 1 (2-3 sentences): Open with a specific thing YOU built that solves THEIR problem. Not "I'm excited about this role." Not "This role aligns with my experience." Start with the work.
+PARAGRAPH 1 (2-3 sentences): Name the role and employer, then open with one specific, relevant piece of work from the resume, stated plainly. Not "I'm excited about this role." Do not claim it solves their problem.
 
-PARAGRAPH 2 (3-4 sentences): Pick 2 achievements from the resume that are MOST relevant to THIS job. Use numbers. Frame as solving their problem, not listing your accomplishments.{projects_hint}{metrics_hint}
+PARAGRAPH 2 (3-4 sentences): Pick 2 accomplishments from the resume that are MOST relevant to THIS job. Give each its own sentence and keep its numbers with it; never combine two accomplishments or their numbers. Keep each one's scope exactly as written (leading repair operations for a project is not managing the project or the computers).{projects_hint}{metrics_hint}
 
-PARAGRAPH 3 (1-2 sentences): One specific thing about the company from the job description (a product, a technical challenge, a team structure). Then close. "Happy to walk through any of this in more detail." or "Let's discuss." Nothing else.
+PARAGRAPH 3 (1-2 sentences): One specific thing about the company from the job description (a product, a technical challenge, a team structure), without claiming experience in work the resume does not show. Then close. "Happy to walk through any of this in more detail." or "Let's discuss." Nothing else.
 
 BANNED WORDS AND PHRASES (automated validator rejects ANY of these — do not use even once):
 {all_banned}
@@ -85,8 +85,9 @@ BANNED PUNCTUATION: No em dashes (—) or en dashes (–). Use commas or periods
 VOICE:
 - Write like a real engineer emailing someone they respect. Not formal, not casual. Just direct.
 - NEVER narrate or explain what you're doing. BAD: "This demonstrates my commitment to X." GOOD: Just state the fact and move on.
-- NEVER hedge. BAD: "might address some of your challenges." GOOD: "solves the same problem your team is facing."
-- Every sentence should contain either a number, a tool name, or a specific outcome. If it doesn't, cut it.
+- NEVER hedge and NEVER promise. BAD: "might address some of your challenges." ALSO BAD: "solves the same problem your team is facing." GOOD: state what you did.
+- Every sentence should contain a number, a tool name, or a concrete task from the resume. Never state an
+  outcome (faster, improved, reduced, accurate, efficient, compliant) that the resume does not state.
 - Read it out loud. If it sounds like a robot wrote it, rewrite it.
 
 FABRICATION = INSTANT REJECTION:
