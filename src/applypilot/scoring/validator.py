@@ -138,9 +138,10 @@ def validate_json_fields(data: dict, profile: dict, mode: str = "normal") -> dic
 
     if isinstance(data["experience"], list):
         for company in preserved_companies:
+            # "Title" + "Employer | Location | Dates" is a normal layout: accept either line.
             has_company = any(
-                company.lower() in str(e.get("header", "")).lower()
-                for e in data["experience"]
+                company.lower() in f"{e.get('header', '')} {e.get('subtitle', '')}".lower()
+                for e in data["experience"] if isinstance(e, dict)
             )
             if not has_company:
                 errors.append(f"Company '{company}' missing from experience")

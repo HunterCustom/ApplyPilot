@@ -159,6 +159,18 @@ class TailorOutputTests(unittest.TestCase):
                                             "education": "Self-educated"}, self.PROFILE)
         self.assertIn("CERTIFICATIONS\n- CompTIA A+ (2026)", text)
 
+    def test_company_in_subtitle_satisfies_preserved_companies(self):
+        # Real run 2026-11-30: all 5 resumes rejected because the employer was on the subtitle line.
+        from applypilot.scoring import validator
+        profile = {**self.PROFILE, "resume_facts": {"preserved_companies": ["Example Corp", "Other Inc"]}}
+        data = {"title": "Tech", "summary": "s", "skills": {"Hardware": "Dell"},
+                "projects": [{"header": "Home Lab", "bullets": ["Unraid"]}], "education": "Self-educated",
+                "experience": [{"header": "Field Technician", "subtitle": "Example Corp | CT | 2025 - 2026",
+                                "bullets": ["Repaired servers"]}]}
+        errors = validator.validate_json_fields(data, profile)["errors"]
+        self.assertNotIn("Company 'Example Corp' missing from experience", errors)
+        self.assertIn("Company 'Other Inc' missing from experience", errors)
+
     def test_unearned_certification_in_section_is_caught(self):
         text = "CERTIFICATIONS\n- CCNA (2026)\n"
         problems = factcheck.check_claims(text, factcheck.build_sources(BASE, {}, {}), kind="cover")
