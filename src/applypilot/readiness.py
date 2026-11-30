@@ -54,6 +54,10 @@ def evaluate(job: dict, conn: sqlite3.Connection | None = None, cfg: dict | None
     reasons: list[str] = []
     info: dict = {}
 
+    from applypilot.scoring.candidate_evidence import pending_confirmations
+    for hold in pending_confirmations():
+        reasons.append(f"candidate evidence awaiting confirmation: {hold}")
+
     fresh, why = is_fresh(job, cfg, now)
     info["freshness"] = why
     if not fresh:

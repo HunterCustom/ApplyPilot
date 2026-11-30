@@ -214,6 +214,8 @@ def run_cover_letters(min_score: int = 7, limit: int = 20,
     Returns:
         {"generated": int, "errors": int, "elapsed": float}
     """
+    from applypilot.scoring.candidate_evidence import require_no_pending_confirmations
+    require_no_pending_confirmations()
     profile = load_profile()
     resume_text = RESUME_PATH.read_text(encoding="utf-8")
     conn = get_connection()

@@ -79,7 +79,27 @@ _LEADERSHIP_RE = re.compile(
 _CONTACT_RE = re.compile(r"@|https?://|www\.|\(\d{3}\)\s*\d{3}[-.\s]\d{4}|\b\d{3}[-.]\d{3}[-.]\d{4}\b")
 _STOP = frozenset(
 ["a", "an", "and", "the", "of", "for", "to", "in", "on", "with", "by", "at", "from", "as", "or", "into", "across", "over", "under", "via", "per", "is", "are", "was", "were", "be", "been", "being", "this", "that", "these", "those", "their", "its", "our", "your", "my", "we", "i", "you", "he", "she", "they", "it", "all", "any", "each", "more", "most", "other", "such", "than", "then", "also", "using", "used", "use", "including", "include", "includes", "provide", "provided", "providing", "support", "supported", "supporting", "work", "worked", "working", "experience", "experienced"])
-_SECTION_RE = re.compile(r"^(SUMMARY|TECHNICAL SKILLS|EXPERIENCE|PROJECTS|EDUCATION|CERTIFICATIONS)\s*$", re.MULTILINE)
+# Common resume headings mapped to the canonical sections (a real resume says "PROFESSIONAL
+# EXPERIENCE", not "EXPERIENCE"; unrecognised headings used to disable the history check).
+_SECTION_ALIASES = {
+    "SUMMARY": "SUMMARY", "CAREER SUMMARY": "SUMMARY", "PROFESSIONAL SUMMARY": "SUMMARY",
+    "TECHNICAL SKILLS": "TECHNICAL SKILLS", "SKILLS": "TECHNICAL SKILLS", "EXPERTISE": "TECHNICAL SKILLS",
+    "CORE COMPETENCIES": "TECHNICAL SKILLS",
+    "EXPERIENCE": "EXPERIENCE", "PROFESSIONAL EXPERIENCE": "EXPERIENCE", "WORK EXPERIENCE": "EXPERIENCE",
+    "EMPLOYMENT HISTORY": "EXPERIENCE", "WORK HISTORY": "EXPERIENCE",
+    "PROJECTS": "PROJECTS", "INDEPENDENT PROJECTS": "PROJECTS", "PERSONAL PROJECTS": "PROJECTS",
+    "EDUCATION": "EDUCATION", "EDUCATION AND TRAINING": "EDUCATION",
+    "CERTIFICATIONS": "CERTIFICATIONS", "CREDENTIALS": "CERTIFICATIONS",
+    "CERTIFICATIONS AND TRAINING": "CERTIFICATIONS", "LICENSES AND CERTIFICATIONS": "CERTIFICATIONS",
+}
+_SECTION_RE = re.compile(r"^(" + "|".join(sorted(map(re.escape, _SECTION_ALIASES), key=len, reverse=True))
+                         + r")\s*$", re.MULTILINE)
+# Experience-length claims belong to a category: personal/independent years never support a
+# professional claim (the candidate's personal and professional experience differ).
+_PERSONAL_YEARS_RE = re.compile(
+    r"\b(personal|hobby|hobbyist|home ?lab|self[- ]taught|self[- ]educated|self[- ]directed|"
+    r"independent (?:study|projects?)|non[- ]professional|lifelong)\b", re.IGNORECASE)
+_MONTH_RE = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?", re.IGNORECASE)
 
 
 @dataclass
@@ -113,7 +133,7 @@ def _flatten(obj) -> list[str]:
 
 
 def _sections(text: str) -> dict[str, str]:
-    marks = [(m.group(1).upper(), m.start(), m.end()) for m in _SECTION_RE.finditer(text or "")]
+    marks = [(_SECTION_ALIASES[m.group(1).upper()], m.start(), m.end()) for m in _SECTION_RE.finditer(text or "")]
     out: dict[str, str] = {}
     for i, (name, _s, e) in enumerate(marks):
         end = marks[i + 1][1] if i + 1 < len(marks) else len(text)
@@ -188,9 +208,12 @@ def check_claims(document: str, sources: Sources, *, kind: str = "resume") -> li
         if not re.search(r"(?<![\d.])" + re.escape(number) + r"(?![\d])", sources.text.replace(",", "")):
             problems.append(f"unsupported metric: '{m.group(0).strip()}'")
 
-    for m in _YEARS_RE.finditer(doc):
-        if not re.search(r"(?<!\d)" + m.group(1) + r"\+?\s*(?:years|yrs)", sources.text):
-            problems.append(f"unsupported experience length: '{m.group(0)}'")
+    supported = {(n, c) for n, c, _ in _years_claims(sources.raw)}
+    for number, category, text in _years_claims(doc):
+        if (number, category) not in supported:
+            other = "personal" if category == "professional" else "professional"
+            why = f" (the sources state it only as {other} experience)" if (number, other) in supported else ""
+            problems.append(f"unsupported experience length: '{text}'{why}")
 
     problems += _check_education(doc, sources)
     problems += _check_leadership(doc, sources)
@@ -200,6 +223,25 @@ def check_claims(document: str, sources: Sources, *, kind: str = "resume") -> li
         problems += _check_history(doc, sources)
     seen: set[str] = set()
     return [p for p in problems if not (p in seen or seen.add(p))]
+
+
+def _years_claims(text: str) -> list[tuple[str, str, str]]:
+    """(number, 'personal'|'professional', matched text) for each "N years" claim.
+
+    The category comes from the words around the claim, bounded by the sentence and by the
+    neighbouring claims, so "3 years enterprise and 14 years personal" keeps both apart."""
+    text = text or ""
+    matches = list(_YEARS_RE.finditer(text))
+    out = []
+    for i, m in enumerate(matches):
+        sent_start = max(text.rfind("\n", 0, m.start()), text.rfind(". ", 0, m.start())) + 1
+        nl, dot = text.find("\n", m.end()), text.find(". ", m.end())
+        sent_end = min(x for x in (nl, dot, len(text)) if x >= 0)
+        lo = max(sent_start, matches[i - 1].end() if i else 0, m.start() - 25)
+        hi = min(sent_end, matches[i + 1].start() if i + 1 < len(matches) else len(text), m.end() + 60)
+        category = "personal" if _PERSONAL_YEARS_RE.search(text[lo:hi]) else "professional"
+        out.append((m.group(1), category, m.group(0)))
+    return out
 
 
 def _words(text: str) -> set[str]:
@@ -286,8 +328,14 @@ def _check_history(doc: str, sources: Sources) -> list[str]:
     problems: list[str] = []
     orig_exp = _sections(sources.resume_text).get("EXPERIENCE", "")
     new_exp = _sections(doc).get("EXPERIENCE", "")
+    if sources.resume_text.strip() and not orig_exp.strip():
+        # Fail closed: without the original history nothing below could be checked.
+        problems.append("base resume has no recognisable EXPERIENCE section; employment history "
+                        "cannot be verified")
     def norm(s: str) -> str:
-        return re.sub(r"\s+", " ", s.lower().replace("–", "-").replace(" to ", " - "))
+        s = _MONTH_RE.sub(lambda m: m.group(1).lower(), s.lower().replace("–", "-").replace("—", "-"))
+        return re.sub(r"\s+", " ", s.replace(" to ", " - ")).replace(" - ", "-").replace("- ", "-") \
+            .replace(" -", "-")
     orig_ranges = {norm(m.group(0)) for m in _DATE_RANGE_RE.finditer(orig_exp)}
     new_ranges = {norm(m.group(0)) for m in _DATE_RANGE_RE.finditer(new_exp)}
     for r in sorted(orig_ranges - new_ranges):

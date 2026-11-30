@@ -1,0 +1,175 @@
+"""Regression tests: real-resume headings, category-bound experience years, evidence holds.
+
+Each test reproduces a failure seen with the candidate's real resume layout:
+* "PROFESSIONAL EXPERIENCE" was not recognised, so dropped/invented employment dates passed;
+* any "N years" in the sources supported any "N years" claim (personal years -> professional);
+* unconfirmed candidate facts had no way to block document generation;
+* tailored resumes had no CERTIFICATIONS section and the prompt invited unlisted tools.
+"""
+import atexit
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from applypilot.apply import chrome
+from applypilot.scoring import candidate_evidence, cover_letter, factcheck, tailor
+
+atexit.unregister(chrome.cleanup_on_exit)
+
+BASE = """Sam Example
+Infrastructure Support
+
+CAREER SUMMARY
+Enterprise IT professional with 3+ years of experience supporting enterprise servers and storage.
+
+EXPERTISE
+- Dell PowerEdge Servers
+- ServiceNow
+
+PROFESSIONAL EXPERIENCE
+FIELD TECHNICIAN
+Example Corp | Connecticut | February 2025 - Present
+- Diagnose and repair Dell PowerEdge servers.
+
+INDEPENDENT PROJECTS
+HOME LAB (Independent Project) | 2016 - Present
+- Administer Unraid on a Dell R730.
+
+CREDENTIALS
+- CompTIA A+ (2026)
+"""
+
+EVIDENCE = {"personal_projects": ["14+ years of personal technical experience through independent study."]}
+
+
+def doc(experience: str, summary: str = "Infrastructure technician supporting Dell PowerEdge servers.") -> str:
+    return (f"Sam Example\nSUMMARY\n{summary}\n\nTECHNICAL SKILLS\nHardware: Dell PowerEdge\n\n"
+            f"EXPERIENCE\n{experience}\n\nEDUCATION\nSelf-educated\n")
+
+
+class RealHeadingTests(unittest.TestCase):
+    def setUp(self):
+        self.sources = factcheck.build_sources(BASE, {}, EVIDENCE)
+
+    def test_dropped_dates_under_professional_experience_heading_are_caught(self):
+        problems = factcheck.check_claims(doc("Field Technician\nExample Corp | Connecticut\n- Repaired servers"),
+                                          self.sources)
+        self.assertTrue(any("dates changed or dropped" in p for p in problems), problems)
+
+    def test_invented_dates_are_caught(self):
+        problems = factcheck.check_claims(
+            doc("Field Technician\nExample Corp | Connecticut | February 2021 - Present\n- Repaired servers"),
+            self.sources)
+        self.assertTrue(any("not in the original resume" in p for p in problems), problems)
+
+    def test_month_spelling_is_not_a_date_change(self):
+        problems = factcheck.check_claims(
+            doc("Field Technician\nExample Corp | Connecticut | Feb 2025 – Present\n- Repaired Dell PowerEdge servers"),
+            self.sources)
+        self.assertFalse([p for p in problems if "date" in p], problems)
+
+    def test_base_resume_without_experience_section_fails_closed(self):
+        sources = factcheck.build_sources("Sam Example\nWORK\nExample Corp 2020 - Present\n", {}, {})
+        problems = factcheck.check_claims(doc("Example Corp\n- Repaired servers"), sources)
+        self.assertTrue(any("no recognisable EXPERIENCE" in p for p in problems), problems)
+
+    def test_aliases_map_to_canonical_sections(self):
+        secs = factcheck._sections(BASE)
+        for name in ("SUMMARY", "TECHNICAL SKILLS", "EXPERIENCE", "CERTIFICATIONS"):
+            self.assertIn(name, secs)
+
+
+class ExperienceYearsCategoryTests(unittest.TestCase):
+    def setUp(self):
+        self.sources = factcheck.build_sources(BASE, {}, EVIDENCE)
+
+    def years_problems(self, summary):
+        return [p for p in factcheck.check_claims(doc("x", summary=summary), self.sources)
+                if "experience length" in p]
+
+    def test_personal_years_do_not_support_a_professional_claim(self):
+        problems = self.years_problems("IT technician with 14+ years of IT experience.")
+        self.assertTrue(problems)
+        self.assertIn("only as personal", problems[0])
+
+    def test_personal_years_stated_as_personal_pass(self):
+        self.assertEqual(self.years_problems("Technician with 14+ years of personal technical experience."), [])
+
+    def test_mixed_sentence_keeps_categories_apart(self):
+        self.assertEqual(self.years_problems(
+            "Technician with 3+ years of enterprise IT experience and 14+ years of personal technical "
+            "experience."), [])
+
+    def test_unstated_professional_years_fail(self):
+        self.assertTrue(self.years_problems("Technician with 5 years of professional IT experience."))
+
+
+class EvidenceHoldTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = Path(self.dir.name) / "candidate_evidence.yaml"
+        self.patch = mock.patch.object(candidate_evidence, "EVIDENCE_PATH", self.path)
+        self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+        self.dir.cleanup()
+
+    def test_no_file_no_hold(self):
+        self.assertEqual(candidate_evidence.pending_confirmations(), [])
+
+    def test_unconfirmed_items_are_holds(self):
+        self.path.write_text("enabled: true\nunconfirmed:\n  - 'Employer X end date'\n", encoding="utf-8")
+        self.assertEqual(candidate_evidence.pending_confirmations(), ["Employer X end date"])
+
+    def test_malformed_file_is_a_hold(self):
+        self.path.write_text("enabled: [true\n", encoding="utf-8")
+        self.assertTrue(candidate_evidence.pending_confirmations())
+        self.path.write_text("unconfirmed: 'not a list'\n", encoding="utf-8")
+        self.assertTrue(candidate_evidence.pending_confirmations())
+
+    def test_document_stages_refuse_while_held(self):
+        self.path.write_text("unconfirmed:\n  - 'current employment'\n", encoding="utf-8")
+        with mock.patch.object(tailor, "load_profile", side_effect=AssertionError("must refuse first")), \
+                mock.patch.object(cover_letter, "load_profile", side_effect=AssertionError("must refuse first")):
+            with self.assertRaises(candidate_evidence.EvidenceHold):
+                tailor.run_tailoring()
+            with self.assertRaises(candidate_evidence.EvidenceHold):
+                cover_letter.run_cover_letters()
+
+    def test_readiness_blocks_while_held(self):
+        from applypilot import readiness
+        self.path.write_text("unconfirmed:\n  - 'current employment'\n", encoding="utf-8")
+        from applypilot import opsconfig
+        ready, reasons, _ = readiness.evaluate({"url": "https://example.org/j"}, conn=mock.MagicMock(),
+                                               cfg=dict(opsconfig.DEFAULTS))
+        self.assertFalse(ready)
+        self.assertTrue(any("awaiting confirmation: current employment" in r for r in reasons), reasons)
+
+
+class TailorOutputTests(unittest.TestCase):
+    PROFILE: dict = {  # noqa: RUF012 - read-only fixture"personal": {"full_name": "Sam Example"},
+               "experience": {"education_level": "Self-educated"}, "resume_facts": {"preserved_school": ""}}
+
+    def test_certifications_section_is_rendered(self):
+        text = tailor.assemble_resume_text({"title": "Tech", "summary": "s", "skills": {"Hardware": "Dell"},
+                                            "experience": [], "projects": [],
+                                            "certifications": ["CompTIA A+ (2026)"],
+                                            "education": "Self-educated"}, self.PROFILE)
+        self.assertIn("CERTIFICATIONS\n- CompTIA A+ (2026)", text)
+
+    def test_unearned_certification_in_section_is_caught(self):
+        text = "CERTIFICATIONS\n- CCNA (2026)\n"
+        problems = factcheck.check_claims(text, factcheck.build_sources(BASE, {}, {}), kind="cover")
+        self.assertTrue(any("ccna" in p for p in problems), problems)
+
+    def test_prompt_never_invites_unlisted_tools_or_schools(self):
+        prompt = tailor._build_tailor_prompt(self.PROFILE)
+        self.assertNotIn("MAY add", prompt)
+        self.assertIn("do not add any school", prompt)
+        self.assertIn('"education":"Self-educated"', prompt)
+
+
+if __name__ == "__main__":
+    unittest.main()

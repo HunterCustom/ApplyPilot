@@ -46,6 +46,38 @@ def load_candidate_evidence(path=None):
     return validated
 
 
+class EvidenceHold(RuntimeError):
+    """Candidate facts await confirmation; no application document may be generated."""
+
+
+def pending_confirmations(path=None) -> list[str]:
+    """Facts the candidate has not yet confirmed (``unconfirmed:`` list in the evidence file).
+
+    While any are listed, resume/cover generation and readiness refuse: a document could
+    otherwise state an unconfirmed fact (e.g. a current-employment claim). A malformed file is
+    itself a hold (fail closed). No file means no holds."""
+    path = Path(path) if path is not None else EVIDENCE_PATH
+    if not path.exists():
+        return []
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        return [f"{path.name} is unreadable: {exc.__class__.__name__}"]
+    if not isinstance(data, dict):
+        return [f"{path.name} must contain a YAML mapping"]
+    items = data.get("unconfirmed") or []
+    if not isinstance(items, list):
+        return [f"{path.name}: 'unconfirmed' must be a list"]
+    return [str(i).strip() for i in items if str(i).strip()]
+
+
+def require_no_pending_confirmations(path=None) -> None:
+    holds = pending_confirmations(path)
+    if holds:
+        raise EvidenceHold("candidate evidence awaiting confirmation (edit 'unconfirmed:' in "
+                           "candidate_evidence.yaml once resolved): " + "; ".join(holds))
+
+
 def format_candidate_evidence(evidence):
     """Return a bounded, clearly labelled candidate-evidence section."""
     if not evidence:

@@ -67,6 +67,7 @@ def _build_tailor_prompt(profile: dict) -> str:
 
     education = profile.get("experience", {})
     education_level = education.get("education_level", "")
+    education_line = " | ".join(p for p in (school, education_level) if p)
 
     return f"""You are a senior technical recruiter rewriting a resume to get this person an interview.
 
@@ -81,7 +82,7 @@ Take the base resume and job description. Return a tailored resume as a JSON obj
 ## SKILLS BOUNDARY (real skills only):
 {skills_block}
 
-You MAY add 2-3 closely related tools (Kubernetes if Docker, Terraform if AWS, Redis if PostgreSQL). No unrelated languages/frameworks.
+Use ONLY skills listed above or stated in the resume/verified evidence. Never add related tools that are not listed.
 
 ## TAILORING RULES:
 
@@ -109,12 +110,16 @@ BULLETS: Strong verb + what you built + quantified impact. Vary verbs (Built, De
 - Do NOT invent work, companies, degrees, or certifications
 - Do NOT change real numbers ({metrics_str})
 - Preserved companies: {companies_str} -- names stay as-is
-- Preserved school: {school}
+- Preserved school: {school or 'none (do not add any school, degree or graduation date)'}
+- Keep every employment date range exactly as in the base resume (subtitle "Employer | Location | Dates").
+- CERTIFICATIONS: list only earned certifications and training exactly as named in the resume or verified
+  evidence (keep their years); never list one that is planned or in progress as earned.
+- Personal/independent projects stay under "projects", never under "experience".
 - Must fit 1 page.
 
 ## OUTPUT: Return ONLY valid JSON. No markdown fences. No commentary. No "here is" preamble.
 
-{{"title":"Role Title","summary":"2-3 tailored sentences.","skills":{{"Languages":"...","Frameworks":"...","DevOps & Infra":"...","Databases":"...","Tools":"..."}},"experience":[{{"header":"Title at Company","subtitle":"Tech | Dates","bullets":["bullet 1","bullet 2","bullet 3","bullet 4"]}}],"projects":[{{"header":"Project Name - Description","subtitle":"Tech | Dates","bullets":["bullet 1","bullet 2"]}}],"education":"{school} | {education_level}"}}"""
+{{"title":"Role Title","summary":"2-3 tailored sentences.","skills":{{"Languages":"...","Frameworks":"...","DevOps & Infra":"...","Databases":"...","Tools":"..."}},"experience":[{{"header":"Title at Company","subtitle":"Tech | Dates","bullets":["bullet 1","bullet 2","bullet 3","bullet 4"]}}],"projects":[{{"header":"Project Name - Description","subtitle":"Tech | Dates","bullets":["bullet 1","bullet 2"]}}],"certifications":["Certification (Year)"],"education":"{education_line}"}}"""
 
 
 def _build_judge_prompt(profile: dict) -> str:
@@ -289,6 +294,13 @@ def assemble_resume_text(data: dict, profile: dict) -> str:
             lines.append(sanitize_text(entry["subtitle"]))
         for b in entry.get("bullets", []):
             lines.append(f"- {sanitize_text(b)}")
+        lines.append("")
+
+    certs = data.get("certifications") or []
+    if isinstance(certs, list) and certs:
+        lines.append("CERTIFICATIONS")
+        for c in certs:
+            lines.append(f"- {sanitize_text(str(c))}")
         lines.append("")
 
     # Education
@@ -531,6 +543,8 @@ def run_tailoring(min_score: int = 7, limit: int = 20,
     Returns:
         {"approved": int, "failed": int, "errors": int, "elapsed": float}
     """
+    from applypilot.scoring.candidate_evidence import require_no_pending_confirmations
+    require_no_pending_confirmations()
     profile = load_profile()
     resume_text = RESUME_PATH.read_text(encoding="utf-8")
     conn = get_connection()
