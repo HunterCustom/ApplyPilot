@@ -171,6 +171,15 @@ class TailorOutputTests(unittest.TestCase):
         self.assertNotIn("Company 'Example Corp' missing from experience", errors)
         self.assertIn("Company 'Other Inc' missing from experience", errors)
 
+    def test_training_records_are_sources_but_not_certifications(self):
+        ev = {"training": ["Dell manufacturer training: Dell Client Advanced 2026, completed November 17, 2026."]}
+        sources = factcheck.build_sources(BASE, {}, ev)
+        self.assertTrue(sources.has("client advanced"))
+        self.assertFalse(any("Client Advanced" in c for c in sources.certs_earned))
+        text = candidate_evidence.format_candidate_evidence(ev)
+        self.assertIn("MANUFACTURER TRAINING RECORDS", text)
+        self.assertIn("never list these courses individually", text)
+
     def test_judge_sees_verified_evidence(self):
         # Real run 2026-11-30: the judge rejected evidence-backed Dell courses as "not in the resume".
         client = mock.Mock()

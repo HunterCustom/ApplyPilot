@@ -10,7 +10,7 @@ import yaml
 from applypilot.config import APP_DIR
 
 EVIDENCE_PATH = APP_DIR / "candidate_evidence.yaml"
-CATEGORIES = ("professional_experience", "certifications", "personal_projects")
+CATEGORIES = ("professional_experience", "certifications", "training", "personal_projects")
 MAX_ITEMS_PER_CATEGORY = 40
 MAX_ITEM_CHARS = 450
 MAX_EVIDENCE_CHARS = 10000
@@ -85,6 +85,8 @@ def format_candidate_evidence(evidence):
     headings = {
         "professional_experience": "USER-VERIFIED PROFESSIONAL EXPERIENCE",
         "certifications": "USER-VERIFIED CERTIFICATIONS",
+        "training": ("USER-VERIFIED MANUFACTURER TRAINING RECORDS (background only: not certifications; "
+                     "never list these courses individually or with their own years)"),
         "personal_projects": "USER-VERIFIED PERSONAL PROJECTS (NOT EMPLOYMENT)",
     }
     parts = []

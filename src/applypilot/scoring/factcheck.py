@@ -148,7 +148,7 @@ def build_sources(resume_text: str, profile: dict | None, evidence: dict | None)
     for key in ("skills_boundary", "resume_facts", "experience", "work_authorization", "availability",
                 "compensation", "eeo_voluntary"):
         parts += _flatten(profile.get(key))
-    for cat in ("professional_experience", "personal_projects"):
+    for cat in ("professional_experience", "training", "personal_projects"):
         parts += [str(x) for x in evidence.get(cat, [])]
     earned, progress = [], []
     for c in evidence.get("certifications", []) or []:
