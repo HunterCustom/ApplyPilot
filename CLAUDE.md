@@ -27,7 +27,11 @@ Status and plan live in `PROJECT_STATUS.md`, `DEVELOPMENT_ROADMAP.md` and
 - `applypilot run`, `status`, `apply` call `_bootstrap()` (creates dirs + DB). `run --dry-run` is NOT read-only. `doctor` is read-only.
 - Never commit profile.json, resume.*, .env, *.db, candidate_evidence.yaml, priority.yaml, logs.
   Never print `.env` values or profile PII into chat, commits, or PRs.
-- Never fabricate qualifications. Evidence comes only from user-verified `candidate_evidence.yaml`.
+- Never fabricate qualifications. Evidence comes only from user-verified `candidate_evidence.yaml`
+  (`unconfirmed:` entries block document generation; `training:` = manufacturer courses, never credentials).
+  Bump `factcheck.RULES_VERSION` whenever a grounding check is added or tightened (it is part of the
+  document fingerprint, so older documents are regenerated). Always read real generated documents:
+  every check added on 2026-11-30 came from a fabrication that passed all automated checks.
 - Do not add CAPTCHA bypass or anti-bot evasion. CAPTCHA/login walls → mark and skip.
 - Prefer upstream code paths over rewrites; keep fork diffs small so upstream can be merged.
 

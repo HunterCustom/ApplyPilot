@@ -215,6 +215,14 @@ class TailorOutputTests(unittest.TestCase):
         wrong = "SUMMARY\nServed as the sole field engineer covering Connecticut for 10 years.\n"
         self.assertTrue(factcheck.check_claims(wrong, sources, kind="cover"))
 
+    def test_claimed_experience_must_be_in_the_sources(self):
+        sources = factcheck.build_sources(BASE, {}, {})
+        bad = ("SUMMARY\nYour focus on onboarding aligns with my experience in managing user accounts, "
+               "SaaS licenses, and permissions.\n")
+        self.assertTrue([p for p in factcheck.check_claims(bad, sources, kind="cover") if "claimed experience" in p])
+        ok = "SUMMARY\nLet's discuss how my experience with Dell PowerEdge servers and ServiceNow can apply.\n"
+        self.assertFalse([p for p in factcheck.check_claims(ok, sources, kind="cover") if "claimed experience" in p])
+
     def test_outcome_word_stems_are_caught(self):
         sources = factcheck.build_sources(BASE, {}, {})
         for text in ("Resolved issues efficiently.", "Kept accurate records for audit compliance.",

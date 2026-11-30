@@ -218,6 +218,7 @@ def check_claims(document: str, sources: Sources, *, kind: str = "resume") -> li
     problems += _check_certification_lines(doc, sources)
     problems += _check_outcome_claims(doc, sources)
     problems += _check_merged_numbers(doc, sources)
+    problems += _check_claimed_experience(doc, sources)
     problems += _check_education(doc, sources)
     problems += _check_leadership(doc, sources)
     problems += _check_number_context(doc, sources)
@@ -230,7 +231,28 @@ def check_claims(document: str, sources: Sources, *, kind: str = "resume") -> li
 
 # Bump whenever a check is added or tightened: documents bind this version in their fingerprint
 # (scoring/documents.fingerprint), so older documents become stale and are regenerated.
-RULES_VERSION = "2026-11-30.4"
+RULES_VERSION = "2026-11-30.5"
+
+_CLAIMED_EXPERIENCE_RE = re.compile(
+    r"\b(?:experience (?:in|with)|background in|proficien(?:t|cy) (?:in|with)|skilled in|expertise in|"
+    r"familiar(?:ity)? with|hands-on with)\b(.{3,160})", re.IGNORECASE)
+_CLAIM_FILLER = frozenset({"role", "position", "apply", "applies", "team", "your", "this", "these", "here",
+                           "areas", "similar", "related", "tasks", "work", "environments", "environment"})
+
+
+def _check_claimed_experience(doc: str, sources: Sources) -> list[str]:
+    """"Experience in/with X": most of X's content words must occur in the sources.
+
+    Real run 2026-11-30: a cover letter claimed "experience in managing user accounts, SaaS
+    licenses, and permissions" (copied from the job posting; nothing in the sources)."""
+    src_words = _words(sources.raw)
+    problems = []
+    for sent in re.split(r"[\n]+|(?<=[a-z0-9)])[.!?]\s", doc or ""):
+        for m in _CLAIMED_EXPERIENCE_RE.finditer(sent):
+            words = _words(m.group(1)) - _CLAIM_FILLER
+            if len(words) >= 2 and len(words & src_words) / len(words) < 0.5:
+                problems.append(f"claimed experience not in the sources: '{m.group(0).strip()[:90]}'")
+    return problems
 
 # Outcome / quality claims the LLM adds to sound impressive. Each must occur in the sources
 # (real run 2026-11-30: "with high accuracy", "high levels of customer satisfaction", "in real

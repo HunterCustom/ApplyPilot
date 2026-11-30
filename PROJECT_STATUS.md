@@ -4,6 +4,25 @@ _Updated 2026-11-28 (release remediation) · Branch `feature/claude-development`
 (4a8d521) plus fork commits. Next steps: `DEVELOPMENT_ROADMAP.md`. Apply hardening: `APPLY_AGENT_SECURITY_PLAN.md`.
 Operating guide: `DEPLOYMENT.md`. Remediation of `FINAL_RELEASE_AUDIT.md`: `FINAL_REMEDIATION_REPORT.md`._
 
+## 2026-11-30 — real resume + first real preparation cycle
+- Tests: 361 at `0012122` (Codex's 238/1 failed/19 skipped was `6ba9d90` with browser tests disabled;
+  its failure was R7, fixed in `0c44349`; R7/R5 race tests 15/15 repeated runs green). Now see § Tests.
+- Candidate data (private, `APP_DIR`, backups in `backups/evidence-integration-20261130/`): `resume.txt`
+  rebuilt from the PDF with canonical headings and the dates the old extraction dropped; evidence by
+  employer; Dell manufacturer training separate from certifications; `unconfirmed:` holds block
+  documents; 14+ years personal vs 3+ years enterprise kept apart by factcheck.
+- Real run: discovery (Indeed 249, LinkedIn 166, Workday 34), enrichment, verify 100, dedupe, 200 scored.
+  Reading every approved document found fabrications that passed all checks; each became a
+  deterministic rule with a replay test: re-dated/renamed Dell courses (`3d7e8f1`, `7e07474`), outcome
+  puffery "high accuracy / customer satisfaction / real time / audit compliance" (`5597ecb`, `91f07a2`),
+  merged accomplishments "managed 3,500 computers over a 10-month period" (`91f07a2`). Generation
+  prompts now state the forbidden words (`67e296f`) and the upstream cover prompt no longer demands
+  "solves THEIR problem" framing (`2599537`). `RULES_VERSION` in the fingerprint regenerates documents
+  built under older rules.
+- Residuals: factcheck cannot attribute a home-lab-only tool (VMware) to an employer, nor judge a
+  cover letter's claim that the employer's work "aligns" with the candidate's — human review must.
+  Qwen3-14B needs several passes per job (most attempts are rejected, correctly).
+
 ## Current state
 | Area | State |
 |---|---|
