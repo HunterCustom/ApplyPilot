@@ -215,6 +215,7 @@ def check_claims(document: str, sources: Sources, *, kind: str = "resume") -> li
             why = f" (the sources state it only as {other} experience)" if (number, other) in supported else ""
             problems.append(f"unsupported experience length: '{text}'{why}")
 
+    problems += _check_certification_lines(doc, sources)
     problems += _check_education(doc, sources)
     problems += _check_leadership(doc, sources)
     problems += _check_number_context(doc, sources)
@@ -223,6 +224,33 @@ def check_claims(document: str, sources: Sources, *, kind: str = "resume") -> li
         problems += _check_history(doc, sources)
     seen: set[str] = set()
     return [p for p in problems if not (p in seen or seen.add(p))]
+
+
+_CERT_STOP = frozenset({"and", "the", "of", "for", "in", "a", "an"})
+
+
+def _cert_tokens(line: str) -> set[str]:
+    return {t for t in re.split(r"[^a-z0-9+]+", line.lower()) if t and t not in _CERT_STOP}
+
+
+def _check_certification_lines(doc: str, sources: Sources) -> list[str]:
+    """Each line of a document's CERTIFICATIONS section must come from one line of the base
+    resume's CERTIFICATIONS section (dropping words or splitting a combined line is fine).
+
+    Years are exempt from the number-context check, so without this a course titled
+    "Foundations 2025" completed in 2026 could be shown as a 2025 credential, or a course
+    renamed (real run 2026-11-30). Base resumes without that section skip the check."""
+    base = _sections(sources.resume_text).get("CERTIFICATIONS", "")
+    new = _sections(doc).get("CERTIFICATIONS", "")
+    base_lines = [_cert_tokens(ln) for ln in base.splitlines() if _cert_tokens(ln)]
+    if not base_lines:
+        return []
+    problems = []
+    for ln in new.splitlines():
+        toks = _cert_tokens(ln)
+        if toks and not any(toks <= b for b in base_lines):
+            problems.append(f"certification line not in the base resume's certifications: '{ln.strip()[:80]}'")
+    return problems
 
 
 def _years_claims(text: str) -> list[tuple[str, str, str]]:

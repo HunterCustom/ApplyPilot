@@ -183,6 +183,38 @@ class TailorOutputTests(unittest.TestCase):
         self.assertIn("Dell Client Advanced 2026", user_msg)
         self.assertIn("NEVER employment", user_msg)
 
+    BASE_CERTS = ("EXPERIENCE\nTech\nExample Corp | 2025 - 2026\n- Fixed\n\nCERTIFICATIONS\n"
+                  "- CompTIA Server+, Network+, A+ (2026)\n"
+                  "- Dell DSP manufacturer training: Client, Foundations, and Security (2023)\n")
+    EVIDENCE = {"certifications": ["Dell manufacturer training: Dell Client Foundations 2025, course "
+                                   "completed November 18, 2026."]}
+
+    def cert_problems(self, lines):
+        doc = "CERTIFICATIONS\n" + "\n".join(f"- {ln}" for ln in lines) + "\n"
+        sources = factcheck.build_sources(self.BASE_CERTS, {}, self.EVIDENCE)
+        return [p for p in factcheck.check_claims(doc, sources, kind="cover") if "certification line" in p]
+
+    def test_redated_or_renamed_course_is_caught(self):
+        # Real run 2026-11-30: a course titled "...Foundations 2025" completed in 2026 was shown as
+        # "Dell DSP Foundations (2025)" and passed every check.
+        self.assertTrue(self.cert_problems(["Dell DSP Foundations (2025)"]))
+        self.assertTrue(self.cert_problems(["Dell DSP Client Advanced (2026)"]))
+
+    def test_split_or_shortened_base_lines_pass(self):
+        self.assertEqual(self.cert_problems(["CompTIA A+ (2026)", "CompTIA Network+ (2026)",
+                                             "Dell DSP manufacturer training: Client (2023)"]), [])
+
+    def test_empty_skill_categories_and_location(self):
+        profile = {**self.PROFILE, "personal": {"full_name": "Sam Example", "city": "Burlington",
+                                                "province_state": "North Carolina"}}
+        text = tailor.assemble_resume_text({"title": "Tech", "summary": "s",
+                                            "skills": {"Languages": "-", "Databases": "", "Hardware": "Dell"},
+                                            "experience": [], "projects": [], "education": "x"}, profile)
+        self.assertNotIn("Languages", text)
+        self.assertNotIn("Databases", text)
+        self.assertIn("Hardware: Dell", text)
+        self.assertIn("Burlington, North Carolina", text.splitlines()[2])
+
     def test_unearned_certification_in_section_is_caught(self):
         text = "CERTIFICATIONS\n- CCNA (2026)\n"
         problems = factcheck.check_claims(text, factcheck.build_sources(BASE, {}, {}), kind="cover")

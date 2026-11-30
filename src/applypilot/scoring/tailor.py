@@ -112,14 +112,19 @@ BULLETS: Strong verb + what you built + quantified impact. Vary verbs (Built, De
 - Preserved companies: {companies_str} -- names stay as-is
 - Preserved school: {school or 'none (do not add any school, degree or graduation date)'}
 - Keep every employment date range exactly as in the base resume (subtitle "Employer | Location | Dates").
-- CERTIFICATIONS: list only earned certifications and training exactly as named in the resume or verified
-  evidence (keep their years); never list one that is planned or in progress as earned.
+- CERTIFICATIONS: copy lines from the base resume's CERTIFICATIONS section word for word, with their years
+  (you may drop irrelevant lines or split a combined line). Never add, rename or re-date a credential or
+  course, and never list one that is planned or in progress as earned.
+- Keep each accomplishment's scope exactly: "led repair operations for a project" must not become
+  "led a project"; a team effort must not become a personal one.
 - Personal/independent projects stay under "projects", never under "experience".
 - Must fit 1 page.
 
 ## OUTPUT: Return ONLY valid JSON. No markdown fences. No commentary. No "here is" preamble.
 
-{{"title":"Role Title","summary":"2-3 tailored sentences.","skills":{{"Languages":"...","Frameworks":"...","DevOps & Infra":"...","Databases":"...","Tools":"..."}},"experience":[{{"header":"Title at Company","subtitle":"Tech | Dates","bullets":["bullet 1","bullet 2","bullet 3","bullet 4"]}}],"projects":[{{"header":"Project Name - Description","subtitle":"Tech | Dates","bullets":["bullet 1","bullet 2"]}}],"certifications":["Certification (Year)"],"education":"{education_line}"}}"""
+Skills: 2-4 categories that fit the candidate's real skills (e.g. "Hardware & Infrastructure", "Systems & Networking", "Tools & Platforms"); omit empty categories.
+
+{{"title":"Role Title","summary":"2-3 tailored sentences.","skills":{{"Category":"skill, skill","Category 2":"skill, skill"}},"experience":[{{"header":"Title at Company","subtitle":"Tech | Dates","bullets":["bullet 1","bullet 2","bullet 3","bullet 4"]}}],"projects":[{{"header":"Project Name - Description","subtitle":"Tech | Dates","bullets":["bullet 1","bullet 2"]}}],"certifications":["Certification (Year)"],"education":"{education_line}"}}"""
 
 
 def _build_judge_prompt(profile: dict) -> str:
@@ -250,6 +255,11 @@ def assemble_resume_text(data: dict, profile: dict) -> str:
     # The location line is optional; the original used a hardcoded city.
     # We omit it here; the LLM prompt can include it if the user sets it.
 
+    # Location line (code-injected from the profile; matters for local roles)
+    place = ", ".join(p for p in (personal.get("city"), personal.get("province_state")) if p)
+    if place:
+        lines.append(place)
+
     # Contact line
     contact_parts: list[str] = []
     if personal.get("email"):
@@ -273,7 +283,9 @@ def assemble_resume_text(data: dict, profile: dict) -> str:
     lines.append("TECHNICAL SKILLS")
     if isinstance(data["skills"], dict):
         for cat, val in data["skills"].items():
-            lines.append(f"{cat}: {sanitize_text(str(val))}")
+            val = sanitize_text(str(val)).strip()
+            if val and val.strip("-– ,").lower() not in ("", "n/a", "none"):
+                lines.append(f"{cat}: {val}")
     lines.append("")
 
     # Experience
