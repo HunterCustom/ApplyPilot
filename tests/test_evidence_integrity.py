@@ -171,6 +171,18 @@ class TailorOutputTests(unittest.TestCase):
         self.assertNotIn("Company 'Example Corp' missing from experience", errors)
         self.assertIn("Company 'Other Inc' missing from experience", errors)
 
+    def test_judge_sees_verified_evidence(self):
+        # Real run 2026-11-30: the judge rejected evidence-backed Dell courses as "not in the resume".
+        client = mock.Mock()
+        client.chat.return_value = "VERDICT: PASS\nISSUES: none"
+        with mock.patch.object(tailor, "get_client", return_value=client):
+            tailor.judge_tailored_resume("orig", "tailored", "Tech", self.PROFILE,
+                                         evidence_text="- Dell Client Advanced 2026, completed")
+        user_msg = client.chat.call_args[0][0][1]["content"]
+        self.assertIn("VERIFIED CANDIDATE EVIDENCE", user_msg)
+        self.assertIn("Dell Client Advanced 2026", user_msg)
+        self.assertIn("NEVER employment", user_msg)
+
     def test_unearned_certification_in_section_is_caught(self):
         text = "CERTIFICATIONS\n- CCNA (2026)\n"
         problems = factcheck.check_claims(text, factcheck.build_sources(BASE, {}, {}), kind="cover")

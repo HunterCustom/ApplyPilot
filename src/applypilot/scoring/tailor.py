@@ -313,7 +313,7 @@ def assemble_resume_text(data: dict, profile: dict) -> str:
 # ── LLM Judge ────────────────────────────────────────────────────────────
 
 def judge_tailored_resume(
-    original_text: str, tailored_text: str, job_title: str, profile: dict
+    original_text: str, tailored_text: str, job_title: str, profile: dict, evidence_text: str = "",
 ) -> dict:
     """LLM judge layer: catches subtle fabrication that programmatic checks miss.
 
@@ -327,12 +327,19 @@ def judge_tailored_resume(
         {"passed": bool, "verdict": str, "issues": str, "raw": str}
     """
     judge_prompt = _build_judge_prompt(profile)
+    # The tailor is allowed to use the candidate's verified evidence; without it the judge
+    # rejected evidence-backed facts (e.g. completed Dell training courses) as inventions.
+    evidence_block = (
+        "VERIFIED CANDIDATE EVIDENCE (counts as original; personal projects are NEVER employment, "
+        f"and a fact listed under one employer may not move to another):\n{evidence_text}\n\n---\n\n"
+        if evidence_text else "")
 
     messages = [
         {"role": "system", "content": judge_prompt},
         {"role": "user", "content": (
             f"JOB TITLE: {job_title}\n\n"
             f"ORIGINAL RESUME:\n{original_text}\n\n---\n\n"
+            f"{evidence_block}"
             f"TAILORED RESUME:\n{tailored_text}\n\n"
             "Judge this tailored resume:"
         )},
@@ -493,7 +500,8 @@ def tailor_resume(
             report["status"] = "approved"
             return tailored, report
 
-        judge = judge_tailored_resume(resume_text, tailored, job.get("title", ""), profile)
+        judge = judge_tailored_resume(resume_text, tailored, job.get("title", ""), profile,
+                                      evidence_text=evidence_text)
         report["judge"] = judge
 
         if not judge["passed"]:
