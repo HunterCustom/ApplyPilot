@@ -216,6 +216,7 @@ def check_claims(document: str, sources: Sources, *, kind: str = "resume") -> li
             problems.append(f"unsupported experience length: '{text}'{why}")
 
     problems += _check_certification_lines(doc, sources)
+    problems += _check_outcome_claims(doc, sources)
     problems += _check_education(doc, sources)
     problems += _check_leadership(doc, sources)
     problems += _check_number_context(doc, sources)
@@ -224,6 +225,25 @@ def check_claims(document: str, sources: Sources, *, kind: str = "resume") -> li
         problems += _check_history(doc, sources)
     seen: set[str] = set()
     return [p for p in problems if not (p in seen or seen.add(p))]
+
+
+# Bump whenever a check is added or tightened: documents bind this version in their fingerprint
+# (scoring/documents.fingerprint), so older documents become stale and are regenerated.
+RULES_VERSION = "2026-11-30.3"
+
+# Outcome / quality claims the LLM adds to sound impressive. Each must occur in the sources
+# (real run 2026-11-30: "with high accuracy", "high levels of customer satisfaction", "in real
+# time", "deployment technologies" -- none supported).
+_OUTCOME_CLAIMS = ("customer satisfaction", "accuracy", "efficiency", "real time", "real-time", "precision",
+                   "deployment", "deployments", "uptime", "downtime", "sla", "slas", "kpi", "kpis",
+                   "cost savings", "reduced costs", "zero defects", "first-time fix", "award", "awarded",
+                   "promoted", "top performer")
+
+
+def _check_outcome_claims(doc: str, sources: Sources) -> list[str]:
+    low = (doc or "").lower()
+    return [f"unsupported outcome/quality claim: '{term}'" for term in _OUTCOME_CLAIMS
+            if re.search(r"(?<![a-z0-9])" + re.escape(term) + r"(?![a-z0-9])", low) and not sources.has(term)]
 
 
 _CERT_STOP = frozenset({"and", "the", "of", "for", "in", "a", "an"})

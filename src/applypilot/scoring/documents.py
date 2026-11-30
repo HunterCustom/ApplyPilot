@@ -50,8 +50,10 @@ def fingerprint(job: dict, profile: dict | None = None, resume_text: str | None 
     profile = profile if profile is not None else config.load_profile()
     resume = resume_text if resume_text is not None else _file_text(config.RESUME_PATH)
     facts = {k: profile.get(k) for k in ("skills_boundary", "resume_facts", "personal", "experience")}
+    from applypilot.scoring.factcheck import RULES_VERSION
     parts = [job.get("title") or "", job.get("full_description") or "", job.get("application_url") or "",
-             _sha(resume), _sha(json.dumps(facts, sort_keys=True, default=str)), _sha(_file_text(EVIDENCE_PATH))]
+             _sha(resume), _sha(json.dumps(facts, sort_keys=True, default=str)), _sha(_file_text(EVIDENCE_PATH)),
+             RULES_VERSION]
     return _sha("\n\x00".join(parts))[:32]
 
 

@@ -180,6 +180,25 @@ class TailorOutputTests(unittest.TestCase):
         self.assertIn("MANUFACTURER TRAINING RECORDS", text)
         self.assertIn("never list these courses individually", text)
 
+    def test_unsupported_outcome_claims_are_caught(self):
+        # Phrases from the real approved resumes of 2026-11-30.
+        sources = factcheck.build_sources(BASE, {}, {})
+        for text in ("Repaired Lexmark printers with high accuracy and efficiency.",
+                     "Managed customer communication, maintaining high levels of customer satisfaction.",
+                     "Built a workflow to track repairs in real time.",
+                     "Strong background in deployment technologies."):
+            problems = factcheck.check_claims("SUMMARY\n" + text + "\n", sources, kind="cover")
+            self.assertTrue(any("outcome/quality claim" in p for p in problems), text)
+        self.assertFalse([p for p in factcheck.check_claims("SUMMARY\nRepaired Dell PowerEdge servers.\n",
+                                                            sources, kind="cover") if "outcome" in p])
+
+    def test_rules_version_is_part_of_the_document_fingerprint(self):
+        from applypilot.scoring import documents
+        job = {"title": "t", "full_description": "d", "application_url": "u"}
+        a = documents.fingerprint(job, profile={}, resume_text="r")
+        with mock.patch.object(factcheck, "RULES_VERSION", "other"):
+            self.assertNotEqual(a, documents.fingerprint(job, profile={}, resume_text="r"))
+
     def test_judge_sees_verified_evidence(self):
         # Real run 2026-11-30: the judge rejected evidence-backed Dell courses as "not in the resume".
         client = mock.Mock()
@@ -195,8 +214,8 @@ class TailorOutputTests(unittest.TestCase):
     BASE_CERTS = ("EXPERIENCE\nTech\nExample Corp | 2025 - 2026\n- Fixed\n\nCERTIFICATIONS\n"
                   "- CompTIA Server+, Network+, A+ (2026)\n"
                   "- Dell DSP manufacturer training: Client, Foundations, and Security (2023)\n")
-    EVIDENCE = {"certifications": ["Dell manufacturer training: Dell Client Foundations 2025, course "
-                                   "completed November 18, 2026."]}
+    EVIDENCE: dict = {"certifications": [  # noqa: RUF012 - read-only fixture
+        "Dell manufacturer training: Dell Client Foundations 2025, course completed November 18, 2026."]}
 
     def cert_problems(self, lines):
         doc = "CERTIFICATIONS\n" + "\n".join(f"- {ln}" for ln in lines) + "\n"
